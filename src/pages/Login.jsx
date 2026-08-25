@@ -8,6 +8,8 @@ import { supabase } from '../lib/supabaseClient'
 // code the person types in themselves sidesteps that entirely, and also
 // works even if the email is read on a different device/browser than the
 // one they're signing in from.
+const ALLOWED_DOMAIN = 'metro-logics.com'
+
 export default function Login() {
   const [step, setStep] = useState('email') // 'email' | 'code'
   const [email, setEmail] = useState('')
@@ -17,6 +19,12 @@ export default function Login() {
   const [errorMsg, setErrorMsg] = useState('')
 
   async function sendCode() {
+    if (!email.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`)) {
+      setStatus('error')
+      setErrorMsg(`This app is only for Metro Logics employees. Please use your @${ALLOWED_DOMAIN} email address.`)
+      return false
+    }
+
     setStatus('sending')
     setErrorMsg('')
     const { error } = await supabase.auth.signInWithOtp({
@@ -101,9 +109,12 @@ export default function Login() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@metrologics.com"
+                placeholder="you@metro-logics.com"
                 className="w-full bg-panelLight border border-line rounded px-3 py-2 text-chalk placeholder:text-chalkDim/50 focus:border-amber outline-none"
               />
+              <p className="text-chalkDim text-xs mt-1.5">
+                Must be your @{ALLOWED_DOMAIN} work email.
+              </p>
             </div>
             {status === 'error' && (
               <p className="text-crimson text-sm">{errorMsg}</p>
