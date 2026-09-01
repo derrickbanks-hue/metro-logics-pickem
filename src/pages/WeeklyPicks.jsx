@@ -25,6 +25,7 @@ export default function WeeklyPicks({ session, profile }) {
   const [games, setGames] = useState([])
   const [picks, setPicks] = useState({}) // game_id -> pick row
   const [teamColors, setTeamColors] = useState({}) // team name -> { primary_color, secondary_color }
+  const [rankings, setRankings] = useState({}) // week -> { team name -> rank }
   const [selectedWeek, setSelectedWeek] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saveState, setSaveState] = useState('idle') // idle | saving | saved | error
@@ -46,6 +47,11 @@ export default function WeeklyPicks({ session, profile }) {
       .from('pickem_team_colors')
       .select('*')
 
+    const { data: rankingRows } = await supabase
+      .from('pickem_team_rankings')
+      .select('*')
+      .eq('season', SEASON)
+
     setGames(gameRows ?? [])
     const pickMap = {}
     for (const p of pickRows ?? []) pickMap[p.game_id] = p
@@ -53,6 +59,12 @@ export default function WeeklyPicks({ session, profile }) {
     const colorMap = {}
     for (const c of colorRows ?? []) colorMap[c.team] = c
     setTeamColors(colorMap)
+    const rankingMap = {}
+    for (const r of rankingRows ?? []) {
+      if (!rankingMap[r.week]) rankingMap[r.week] = {}
+      rankingMap[r.week][r.team] = r.rank
+    }
+    setRankings(rankingMap)
     setSelectedWeek((current) => current ?? pickDefaultWeek(gameRows ?? []))
     setLoading(false)
   }
@@ -70,6 +82,7 @@ export default function WeeklyPicks({ session, profile }) {
 
   const correctSoFar = weekGames.filter((g) => picks[g.id]?.is_correct === true).length
   const scoredSoFar = weekGames.filter((g) => picks[g.id]?.is_correct !== null && picks[g.id]?.is_correct !== undefined).length
+  const weekRankings = rankings[selectedWeek] ?? {}
 
   async function handlePick(gameId, team) {
     setSaveState('saving')
@@ -142,7 +155,14 @@ export default function WeeklyPicks({ session, profile }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         {weekGames.map((g) => (
-          <GameCard key={g.id} game={g} pick={picks[g.id]} onPick={handlePick} teamColors={teamColors} />
+          <GameCard
+            key={g.id}
+            game={g}
+            pick={picks[g.id]}
+            onPick={handlePick}
+            teamColors={teamColors}
+            rankings={weekRankings}
+          />
         ))}
       </div>
     </div>
