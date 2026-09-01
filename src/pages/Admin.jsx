@@ -5,7 +5,7 @@ export default function Admin() {
   const [weeks, setWeeks] = useState([])
   const [selectedWeek, setSelectedWeek] = useState(null)
   const [games, setGames] = useState([])
-  const [standings, setStandings] = useState([])
+  const [pickStatuses, setPickStatuses] = useState([])
   const [loading, setLoading] = useState(true)
   const [sendState, setSendState] = useState('idle') // idle | sending | done | error
   const [sendResult, setSendResult] = useState(null)
@@ -38,13 +38,34 @@ export default function Admin() {
         .order('start_date', { ascending: true })
       setGames(gameRows ?? [])
 
-      const { data: standingRows } = await supabase
-        .from('pickem_weekly_leaderboard')
-        .select('*')
-        .eq('season', SEASON)
-        .eq('week', selectedWeek)
-        .order('points', { ascending: false })
-      setStandings(standingRows ?? [])
+      // Pick status: relies on the admin-only RLS policy that allows
+      // seeing everyone's picks regardless of whether the game has
+      // started, so this works for upcoming weeks too, not just past ones.
+      const gameIds = (gameRows ?? []).map((g) => g.id)
+      const [{ data: allPicks }, { data: profiles }] = await Promise.all([
+        gameIds.length
+          ? supabase.from('pickem_picks').select('user_id, game_id').in('game_id', gameIds)
+          : Promise.resolve({ data: [] }),
+        supabase.from('pickem_profiles').select('id, full_name, email').order('full_name', { ascending: true }),
+      ])
+
+      const pickedByUser = {}
+      for (const p of allPicks ?? []) {
+        if (!pickedByUser[p.user_id]) pickedByUser[p.user_id] = new Set()
+        pickedByUser[p.user_id].add(p.game_id)
+      }
+
+      const total = gameIds.length
+      const statuses = (profiles ?? [])
+        .filter((p) => p.email)
+        .map((p) => ({
+          full_name: p.full_name,
+          email: p.email,
+          made: pickedByUser[p.id]?.size ?? 0,
+          total,
+        }))
+        .sort((a, b) => a.made - b.made || a.full_name.localeCompare(b.full_name))
+      setPickStatuses(statuses)
     }
     loadWeek()
   }, [selectedWeek])
@@ -85,6 +106,7 @@ export default function Admin() {
   if (loading) return <p className="text-chalkDim font-mono text-sm">LOADING…</p>
 
   const finalCount = games.filter((g) => g.status === 'final').length
+  const notStartedCount = pickStatuses.filter((s) => s.made === 0).length
 
   return (
     <div>
@@ -109,6 +131,40 @@ export default function Admin() {
       </div>
 
       <div className="bg-panel border border-line rounded-md overflow-hidden shadow-sm mb-6">
+        <div className="px-4 py-3 border-b border-line font-mono text-xs uppercase text-chalkDim flex items-center justify-between">
+          <span>Pick status</span>
+          {pickStatuses.length > 0 && (
+            <span className="text-crimson normal-case">{notStartedCount} haven&apos;t started</span>
+          )}
+        </div>
+        <div className="divide-y divide-line/50 max-h-96 overflow-y-auto">
+          {pickStatuses.map((s) => {
+            const complete = s.total > 0 && s.made === s.total
+            const color = complete ? 'text-chalkDim' : s.made === 0 ? 'text-crimson' : 'text-amber'
+            return (
+              <div key={s.email} className="flex items-center justify-between px-4 py-2 text-sm gap-3">
+                <div className="min-w-0">
+                  <div className="text-chalk truncate">{s.full_name}</div>
+                  <a
+                    href={`mailto:${s.email}?subject=${encodeURIComponent(`Metro Pick'em - Week ${selectedWeek} picks`)}`}
+                    className="text-chalkDim text-xs truncate hover:text-amber transition-colors"
+                  >
+                    {s.email}
+                  </a>
+                </div>
+                <span className={`font-mono tabular-nums font-bold shrink-0 ${color}`}>
+                  {s.made}/{s.total}
+                </span>
+              </div>
+            )
+          })}
+          {pickStatuses.length === 0 && (
+            <div className="px-4 py-4 text-sm text-chalkDim">No games synced for this week.</div>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-panel border border-line rounded-md overflow-hidden shadow-sm mb-6">
         <div className="px-4 py-3 border-b border-line font-mono text-xs uppercase text-chalkDim">
           This week&apos;s results
         </div>
@@ -127,27 +183,6 @@ export default function Admin() {
           ))}
           {games.length === 0 && (
             <div className="px-4 py-4 text-sm text-chalkDim">No games synced for this week.</div>
-          )}
-        </div>
-      </div>
-
-      <div className="bg-panel border border-line rounded-md overflow-hidden shadow-sm mb-6">
-        <div className="px-4 py-3 border-b border-line font-mono text-xs uppercase text-chalkDim">
-          Weekly standings preview
-        </div>
-        <div className="divide-y divide-line/50">
-          {standings.map((s, i) => (
-            <div key={s.user_id} className="flex items-center justify-between px-4 py-2 text-sm">
-              <span className="text-chalk">
-                {i + 1}. {s.full_name}
-              </span>
-              <span className="font-mono tabular-nums text-chalkDim">
-                {s.correct_picks}/{s.scored_picks}
-              </span>
-            </div>
-          ))}
-          {standings.length === 0 && (
-            <div className="px-4 py-4 text-sm text-chalkDim">Nobody has picks scored yet.</div>
           )}
         </div>
       </div>
