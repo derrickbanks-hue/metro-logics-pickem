@@ -5,7 +5,7 @@ function confAccent(conf) {
   return conf === 'SEC' ? 'bg-crimson' : 'bg-line'
 }
 
-function TeamButton({ team, conference, points, colors, isPicked, isWinner, isLoser, locked, onClick }) {
+function TeamButton({ team, conference, points, colors, rank, isPicked, isWinner, isLoser, locked, onClick }) {
   return (
     <button
       type="button"
@@ -24,6 +24,11 @@ function TeamButton({ team, conference, points, colors, isPicked, isWinner, isLo
           className="w-7 h-6 shrink-0"
         />
         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${confAccent(conference)}`} />
+        {rank != null && (
+          <span className="font-mono text-[10px] font-bold text-amber bg-amber/15 rounded px-1 shrink-0">
+            #{rank}
+          </span>
+        )}
         <span className={`truncate font-medium ${isWinner ? 'text-amber' : 'text-chalk'}`}>
           {team}
         </span>
@@ -35,7 +40,7 @@ function TeamButton({ team, conference, points, colors, isPicked, isWinner, isLo
   )
 }
 
-export default function GameCard({ game, pick, onPick, teamColors = {} }) {
+export default function GameCard({ game, pick, onPick, teamColors = {}, rankings = {} }) {
   const locked = game.status !== 'scheduled' || new Date(game.start_date) <= new Date()
   const isFinal = game.status === 'final'
   const pickedTeam = pick?.picked_team ?? null
@@ -65,6 +70,7 @@ export default function GameCard({ game, pick, onPick, teamColors = {} }) {
           conference={game.away_conference}
           points={isFinal ? game.away_points : null}
           colors={teamColors[game.away_team]}
+          rank={rankings[game.away_team]}
           isPicked={pickedTeam === game.away_team}
           isWinner={isFinal && game.winner === game.away_team}
           isLoser={isFinal && game.winner && game.winner !== game.away_team}
@@ -77,6 +83,7 @@ export default function GameCard({ game, pick, onPick, teamColors = {} }) {
           conference={game.home_conference}
           points={isFinal ? game.home_points : null}
           colors={teamColors[game.home_team]}
+          rank={rankings[game.home_team]}
           isPicked={pickedTeam === game.home_team}
           isWinner={isFinal && game.winner === game.home_team}
           isLoser={isFinal && game.winner && game.winner !== game.home_team}
