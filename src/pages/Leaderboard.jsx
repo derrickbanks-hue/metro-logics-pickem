@@ -5,6 +5,21 @@ function initials(name) {
   return name?.charAt(0).toUpperCase() ?? '?'
 }
 
+// Standard "competition ranking": tied players share the same place, and
+// the next distinct place skips ahead by however many people were tied
+// (16 people tied at 1st means the next player is 17th, not 2nd). Rank is
+// based on total_points alone - win_pct only affects listing order among
+// people already tied on points, never the place number itself.
+function computeRanks(sortedRows) {
+  let currentRank = 1
+  return sortedRows.map((row, i) => {
+    if (i > 0 && row.total_points !== sortedRows[i - 1].total_points) {
+      currentRank = i + 1
+    }
+    return { ...row, rank: currentRank }
+  })
+}
+
 // Simple, clearly-labeled projection — not a real statistical model. Each
 // player's projected final score is their current points plus their own
 // hit rate applied to the games still left to play (league-average 50%
@@ -130,59 +145,28 @@ export default function Leaderboard() {
   if (!rows.length) {
     return (
       <div className="text-center py-16">
-        <p className="font-display font-bold text-2xl text-chalk">NO ONE&apos;S SIGNED UP YET</p>
+        <p className="font-display font-bold text-2xl text-chalk">STANDINGS ARE EMPTY</p>
         <p className="text-chalkDim text-sm mt-2">
-          Once people sign in for the first time, they&apos;ll show up here.
+          They'll fill in once picks start getting scored.
         </p>
-      </div>
-    )
-  }
-
-  const hasAnyActivity = rows.some((r) => r.scored_picks > 0)
-
-  if (!hasAnyActivity) {
-    return (
-      <div>
-        <h1 className="font-display font-bold text-3xl text-chalk tracking-wide mb-1">
-          WHO&apos;S PLAYING
-        </h1>
-        <p className="text-chalkDim text-sm font-mono mb-6">
-          {rows.length} {rows.length === 1 ? 'person has' : 'people have'} signed up. Standings will
-          appear here once the first week&apos;s games are final.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {rows.map((r) => (
-            <div
-              key={r.user_id}
-              className={`flex items-center gap-3 bg-panel border rounded-md shadow-sm p-3 ${
-                r.user_id === meId ? 'border-amber' : 'border-line'
-              }`}
-            >
-              <div className="w-10 h-10 rounded-full overflow-hidden border border-line bg-panelLight shrink-0">
-                {r.avatar_url ? (
-                  <img src={r.avatar_url} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-chalkDim font-mono text-sm">
-                    {initials(r.full_name)}
-                  </div>
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className={`font-medium truncate ${r.user_id === meId ? 'text-amber' : 'text-chalk'}`}>
-                  {r.full_name}
-                </p>
-                {r.department && <p className="text-chalkDim text-xs truncate">{r.department}</p>}
-              </div>
-            </div>
-          ))}
-        </div>
       </div>
     )
   }
 
   const odds = estimateOdds(rows, remainingGames)
-  const top3 = rows.slice(0, 3)
-  const rest = rows.slice(3)
+  const ranked = computeRanks(rows).map((r, i) => ({ ...r, odds: odds[i] }))
+
+  // Podium only makes sense when 1st/2nd/3rd are each held by exactly one
+  // person. A tie inflating that group (e.g. 16 people tied at 1st) means
+  // there's no meaningful "top 3" to spotlight, so fall back to the plain
+  // ranked list for everyone instead of arbitrarily picking 3 of the tied
+  // leaders to feature.
+  const top3Group = ranked.filter((r) => r.rank <= 3)
+  const showPodium = top3Group.length <= 3
+  const place1 = showPodium ? top3Group.find((r) => r.rank === 1) : null
+  const place2 = showPodium ? top3Group.find((r) => r.rank === 2) : null
+  const place3 = showPodium ? top3Group.find((r) => r.rank === 3) : null
+  const tableRows = showPodium ? ranked.filter((r) => r.rank > 3) : ranked
 
   return (
     <div>
@@ -190,39 +174,39 @@ export default function Leaderboard() {
         SEASON STANDINGS
       </h1>
 
-      {top3.length > 0 && (
+      {showPodium && (place1 || place2 || place3) && (
         <div className="flex items-end justify-center gap-3 sm:gap-5 mb-8 flex-wrap">
-          {top3[1] && (
+          {place2 && (
             <PodiumCard
-              row={top3[1]}
+              row={place2}
               place={2}
-              isMe={top3[1].user_id === meId}
-              odds={odds[1]}
-              movement={movementByUser[top3[1].user_id]}
+              isMe={place2.user_id === meId}
+              odds={place2.odds}
+              movement={movementByUser[place2.user_id]}
             />
           )}
-          {top3[0] && (
+          {place1 && (
             <PodiumCard
-              row={top3[0]}
+              row={place1}
               place={1}
-              isMe={top3[0].user_id === meId}
-              odds={odds[0]}
-              movement={movementByUser[top3[0].user_id]}
+              isMe={place1.user_id === meId}
+              odds={place1.odds}
+              movement={movementByUser[place1.user_id]}
             />
           )}
-          {top3[2] && (
+          {place3 && (
             <PodiumCard
-              row={top3[2]}
+              row={place3}
               place={3}
-              isMe={top3[2].user_id === meId}
-              odds={odds[2]}
-              movement={movementByUser[top3[2].user_id]}
+              isMe={place3.user_id === meId}
+              odds={place3.odds}
+              movement={movementByUser[place3.user_id]}
             />
           )}
         </div>
       )}
 
-      {rest.length > 0 && (
+      {tableRows.length > 0 && (
         <div className="bg-panel border border-line rounded-md overflow-hidden shadow-sm">
           <table className="w-full text-sm">
             <thead>
@@ -236,16 +220,15 @@ export default function Leaderboard() {
               </tr>
             </thead>
             <tbody>
-              {rest.map((r, i) => {
+              {tableRows.map((r) => {
                 const isMe = r.user_id === meId
-                const rank = i + 4
                 const move = movementByUser[r.user_id]
                 return (
                   <tr
                     key={r.user_id}
                     className={`border-b border-line/50 last:border-0 ${isMe ? 'bg-amber/10' : ''}`}
                   >
-                    <td className="px-4 py-3 font-mono tabular-nums text-chalkDim">{rank}</td>
+                    <td className="px-4 py-3 font-mono tabular-nums text-chalkDim">{r.rank}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <div className="w-7 h-7 rounded-full overflow-hidden border border-line bg-panelLight shrink-0">
@@ -269,7 +252,7 @@ export default function Leaderboard() {
                       {r.correct_picks}/{r.scored_picks}
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-steel">
-                      {odds[i + 3].toFixed(1)}%
+                      {r.odds.toFixed(1)}%
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums">
                       {move == null || move === 0 ? (
