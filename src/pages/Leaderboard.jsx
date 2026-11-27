@@ -161,8 +161,16 @@ export default function Leaderboard() {
   // there's no meaningful "top 3" to spotlight, so fall back to the plain
   // ranked list for everyone instead of arbitrarily picking 3 of the tied
   // leaders to feature.
+  // The podium needs exactly three people holding places 1, 2 and 3. Any tie
+  // in the top spots (e.g. two people at 1st and the next at 3rd) means a
+  // place is empty and a tied player would get dropped, so show the full
+  // table instead and nobody disappears.
   const top3Group = ranked.filter((r) => r.rank <= 3)
-  const showPodium = top3Group.length <= 3
+  const showPodium =
+    top3Group.length === 3 &&
+    top3Group[0].rank === 1 &&
+    top3Group[1].rank === 2 &&
+    top3Group[2].rank === 3
   const place1 = showPodium ? top3Group.find((r) => r.rank === 1) : null
   const place2 = showPodium ? top3Group.find((r) => r.rank === 2) : null
   const place3 = showPodium ? top3Group.find((r) => r.rank === 3) : null
