@@ -11,7 +11,7 @@ function TeamButton({ team, conference, points, colors, rank, isPicked, isWinner
       type="button"
       disabled={locked}
       onClick={onClick}
-      className={`flex-1 flex items-center justify-between gap-2 rounded px-3 py-3 border text-left transition
+      className={`w-full sm:flex-1 min-w-0 flex items-center justify-between gap-2 rounded px-3 py-3 border text-left transition
         ${isPicked ? 'border-amber bg-amber/10' : 'border-line bg-panelLight hover:border-chalkDim/40'}
         ${isLoser ? 'opacity-50' : ''}
         ${locked && !isPicked ? 'cursor-default' : ''}
@@ -64,7 +64,7 @@ export default function GameCard({ game, pick, onPick, teamColors = {}, rankings
           <Countdown startDate={game.start_date} />
         )}
       </div>
-      <div className="flex gap-2 p-3">
+      <div className="flex flex-col sm:flex-row gap-1 sm:gap-2 p-3">
         <TeamButton
           team={game.away_team}
           conference={game.away_conference}
@@ -77,7 +77,7 @@ export default function GameCard({ game, pick, onPick, teamColors = {}, rankings
           locked={locked}
           onClick={() => onPick(game.id, game.away_team)}
         />
-        <span className="self-center text-chalkDim/50 text-xs font-mono">@</span>
+        <span className="self-center text-chalkDim/50 text-xs font-mono leading-none">@</span>
         <TeamButton
           team={game.home_team}
           conference={game.home_conference}
