@@ -36,7 +36,7 @@ function estimateOdds(rows, remainingGames) {
   return weights.map((w) => (total > 0 ? (w / total) * 100 : 100 / rows.length))
 }
 
-function PodiumCard({ row, place, isMe, odds, movement }) {
+function PodiumCard({ row, place, isMe, odds, movement, tied }) {
   const sizes = {
     1: { avatar: 'w-20 h-20', name: 'text-base', points: 'text-3xl', pad: 'pt-2 pb-5', numeral: 'text-4xl' },
     2: { avatar: 'w-16 h-16', name: 'text-sm', points: 'text-2xl', pad: 'pt-2 pb-4', numeral: 'text-3xl' },
@@ -53,6 +53,9 @@ function PodiumCard({ row, place, isMe, odds, movement }) {
       <span className={`font-display font-bold ${sizes.numeral} ${numeralColor} leading-none mb-1`}>
         {place}
       </span>
+      {tied && (
+        <span className="font-mono text-[10px] text-chalkDim uppercase tracking-wide -mt-0.5 mb-1">Tied</span>
+      )}
       <div className={`${sizes.avatar} rounded-full overflow-hidden border border-line bg-panelLight shrink-0`}>
         {row.avatar_url ? (
           <img src={row.avatar_url} alt="" className="w-full h-full object-cover" />
@@ -161,19 +164,20 @@ export default function Leaderboard() {
   // there's no meaningful "top 3" to spotlight, so fall back to the plain
   // ranked list for everyone instead of arbitrarily picking 3 of the tied
   // leaders to feature.
-  // The podium needs exactly three people holding places 1, 2 and 3. Any tie
-  // in the top spots (e.g. two people at 1st and the next at 3rd) means a
-  // place is empty and a tied player would get dropped, so show the full
-  // table instead and nobody disappears.
+  // Podium groups: everyone holding 1st, 2nd or 3rd gets a card, so tied
+  // players share a place side by side (e.g. two at 1st, then 3rd). Places
+  // skipped by a tie simply don't appear. If a tie is so big that the
+  // spotlight would hold more than 6 people, fall back to the plain list.
   const top3Group = ranked.filter((r) => r.rank <= 3)
-  const showPodium =
-    top3Group.length === 3 &&
-    top3Group[0].rank === 1 &&
-    top3Group[1].rank === 2 &&
-    top3Group[2].rank === 3
-  const place1 = showPodium ? top3Group.find((r) => r.rank === 1) : null
-  const place2 = showPodium ? top3Group.find((r) => r.rank === 2) : null
-  const place3 = showPodium ? top3Group.find((r) => r.rank === 3) : null
+  const showPodium = top3Group.length > 0 && top3Group.length <= 6
+  const groups = showPodium
+    ? [1, 2, 3]
+        .map((place) => ({ place, members: top3Group.filter((r) => r.rank === place) }))
+        .filter((g) => g.members.length > 0)
+    : []
+  // Classic 2-1-3 arrangement when all three places are held.
+  const podiumGroups =
+    groups.length === 3 ? [groups[1], groups[0], groups[2]] : groups
   const tableRows = showPodium ? ranked.filter((r) => r.rank > 3) : ranked
 
   return (
@@ -182,35 +186,23 @@ export default function Leaderboard() {
         SEASON STANDINGS
       </h1>
 
-      {showPodium && (place1 || place2 || place3) && (
-        <div className="flex items-end justify-center gap-3 sm:gap-5 mb-8 flex-wrap">
-          {place2 && (
-            <PodiumCard
-              row={place2}
-              place={2}
-              isMe={place2.user_id === meId}
-              odds={place2.odds}
-              movement={movementByUser[place2.user_id]}
-            />
-          )}
-          {place1 && (
-            <PodiumCard
-              row={place1}
-              place={1}
-              isMe={place1.user_id === meId}
-              odds={place1.odds}
-              movement={movementByUser[place1.user_id]}
-            />
-          )}
-          {place3 && (
-            <PodiumCard
-              row={place3}
-              place={3}
-              isMe={place3.user_id === meId}
-              odds={place3.odds}
-              movement={movementByUser[place3.user_id]}
-            />
-          )}
+      {podiumGroups.length > 0 && (
+        <div className="flex items-end justify-center gap-4 sm:gap-6 mb-8 flex-wrap">
+          {podiumGroups.map((g) => (
+            <div key={g.place} className="flex items-end justify-center gap-2 sm:gap-3 flex-wrap">
+              {g.members.map((m) => (
+                <PodiumCard
+                  key={m.user_id}
+                  row={m}
+                  place={g.place}
+                  tied={g.members.length > 1}
+                  isMe={m.user_id === meId}
+                  odds={m.odds}
+                  movement={movementByUser[m.user_id]}
+                />
+              ))}
+            </div>
+          ))}
         </div>
       )}
 
